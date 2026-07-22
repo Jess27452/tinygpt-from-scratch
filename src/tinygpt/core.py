@@ -6,7 +6,7 @@ import json
 import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Iterator
 
 import torch
 import torch.nn as nn
@@ -87,6 +87,16 @@ class BytePairTokenizer:
             else:
                 raise ValueError(f"unknown token id: {token_id}")
         return b"".join(pieces).decode("utf-8", errors="replace")
+
+    def token_piece(self, token_id: int) -> str:
+        """Return a human-readable representation of one vocabulary item."""
+        if token_id == self.BOS_ID:
+            return "<BOS>"
+        if token_id == self.EOS_ID:
+            return "<EOS>"
+        if token_id not in self.vocab:
+            raise ValueError(f"unknown token id: {token_id}")
+        return self.vocab[token_id].decode("utf-8", errors="replace")
 
     def save(self, path: str | Path) -> None:
         payload = {"version": 1, "merges": [list(pair) for pair in self.merges]}
@@ -240,6 +250,59 @@ class GPT(nn.Module):
         return asdict(self.config)
 
 
+def sample_next_token(
+    next_logits: torch.Tensor,
+    temperature: float,
+    top_k: int | None,
+    top_p: float | None,
+    generator: torch.Generator | None = None,
+) -> torch.Tensor:
+    """Sample one token from logits after temperature, top-k, and top-p filtering."""
+    if temperature < 0:
+        raise ValueError("temperature cannot be negative")
+    if temperature == 0:
+        return next_logits.argmax(dim=-1, keepdim=True)
+    next_logits = next_logits / temperature
+    if top_k is not None:
+        threshold = torch.topk(next_logits, min(top_k, next_logits.size(-1))).values[:, -1:]
+        next_logits = next_logits.masked_fill(next_logits < threshold, float("-inf"))
+    if top_p is not None and top_p < 1:
+        sorted_logits, sorted_indices = torch.sort(next_logits, descending=True)
+        probabilities = F.softmax(sorted_logits, dim=-1)
+        remove = probabilities.cumsum(dim=-1) - probabilities > top_p
+        sorted_logits = sorted_logits.masked_fill(remove, float("-inf"))
+        next_logits = torch.full_like(next_logits, float("-inf")).scatter(
+            1, sorted_indices, sorted_logits
+        )
+    probabilities = F.softmax(next_logits, dim=-1)
+    return torch.multinomial(probabilities, num_samples=1, generator=generator)
+
+
+def generate_stream(
+    model: GPT,
+    input_ids: torch.Tensor,
+    max_new_tokens: int,
+    temperature: float = 0.8,
+    top_k: int | None = 50,
+    top_p: float | None = 0.95,
+    eos_id: int | None = BytePairTokenizer.EOS_ID,
+    generator: torch.Generator | None = None,
+) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
+    """Yield ``(complete_sequence, new_token)`` after every decoding step."""
+    model.eval()
+    for _ in range(max_new_tokens):
+        context = input_ids[:, -model.config.context_length :]
+        with torch.no_grad():
+            logits, _ = model(context)
+        next_token = sample_next_token(
+            logits[:, -1, :], temperature, top_k, top_p, generator
+        )
+        input_ids = torch.cat((input_ids, next_token), dim=1)
+        yield input_ids, next_token
+        if eos_id is not None and torch.all(next_token == eos_id):
+            break
+
+
 @torch.no_grad()
 def generate(
     model: GPT,
@@ -252,31 +315,16 @@ def generate(
     generator: torch.Generator | None = None,
 ) -> torch.Tensor:
     """Autoregressive sampling with temperature, top-k, and nucleus filtering."""
-    if temperature < 0:
-        raise ValueError("temperature cannot be negative")
-    model.eval()
-    for _ in range(max_new_tokens):
-        context = input_ids[:, -model.config.context_length :]
-        logits, _ = model(context)
-        next_logits = logits[:, -1, :]
-        if temperature == 0:
-            next_token = next_logits.argmax(dim=-1, keepdim=True)
-        else:
-            next_logits = next_logits / temperature
-            if top_k is not None:
-                threshold = torch.topk(next_logits, min(top_k, next_logits.size(-1))).values[:, -1:]
-                next_logits = next_logits.masked_fill(next_logits < threshold, float("-inf"))
-            if top_p is not None and top_p < 1:
-                sorted_logits, sorted_indices = torch.sort(next_logits, descending=True)
-                probabilities = F.softmax(sorted_logits, dim=-1)
-                remove = probabilities.cumsum(dim=-1) - probabilities > top_p
-                sorted_logits = sorted_logits.masked_fill(remove, float("-inf"))
-                next_logits = torch.full_like(next_logits, float("-inf")).scatter(
-                    1, sorted_indices, sorted_logits
-                )
-            probabilities = F.softmax(next_logits, dim=-1)
-            next_token = torch.multinomial(probabilities, num_samples=1, generator=generator)
-        input_ids = torch.cat((input_ids, next_token), dim=1)
-        if eos_id is not None and torch.all(next_token == eos_id):
-            break
-    return input_ids
+    output = input_ids
+    for output, _ in generate_stream(
+        model,
+        input_ids,
+        max_new_tokens,
+        temperature,
+        top_k,
+        top_p,
+        eos_id,
+        generator,
+    ):
+        pass
+    return output

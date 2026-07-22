@@ -8,6 +8,7 @@ from pathlib import Path
 
 import torch
 
+from .analysis import architecture_report
 from .core import BytePairTokenizer, GPTConfig, generate
 from .training import TrainConfig, load_checkpoint, select_device, train
 
@@ -45,6 +46,10 @@ def build_parser() -> argparse.ArgumentParser:
     inspect = commands.add_parser("inspect", help="show checkpoint architecture and size")
     inspect.add_argument("--checkpoint", required=True)
     inspect.add_argument("--device", default="cpu")
+
+    analyze = commands.add_parser("analyze", help="estimate model parameters and training memory")
+    analyze.add_argument("--config", default="configs/tiny.json")
+    analyze.add_argument("--batch-size", type=int, default=8)
     return parser
 
 
@@ -76,6 +81,9 @@ def main(argv: list[str] | None = None) -> None:
         device = select_device(args.device)
         model, tokenizer, checkpoint = load_checkpoint(args.checkpoint, device)
         print(json.dumps({"config": model.config_dict(), "parameters": model.parameter_count, "vocab_size": tokenizer.vocab_size, "step": checkpoint["step"]}, indent=2))
+    elif args.command == "analyze":
+        config = GPTConfig.from_json(args.config)
+        print(json.dumps(architecture_report(config, args.batch_size), indent=2))
 
 
 if __name__ == "__main__":

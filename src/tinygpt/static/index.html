@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="An interactive laboratory for a GPT built from scratch." />
+    <title>TinyGPT Laboratory</title>
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <div class="noise"></div>
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="TinyGPT Laboratory home">
+        <span class="brand-mark">T</span>
+        <span>TinyGPT <em>Laboratory</em></span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#tokenizer">Tokenizer</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#generation">Generation</a>
+        <a href="#history">Experiments</a>
+      </nav>
+      <div id="system-status" class="status"><span></span> Connecting</div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="eyebrow">Decoder-only Transformer · built from primitives</div>
+        <h1>See what happens <i>inside</i> a language model.</h1>
+        <p>
+          Train a byte-level tokenizer, calculate the cost of a Transformer, inspect
+          next-token probabilities, and stream generated text from your own checkpoint.
+        </p>
+        <div class="hero-actions">
+          <a class="button primary" href="#tokenizer">Open the lab</a>
+          <a class="button secondary" href="/docs">Explore the API</a>
+        </div>
+        <div class="pipeline" aria-label="Language model pipeline">
+          <div><b>01</b><span>Raw text</span></div><i>→</i>
+          <div><b>02</b><span>BPE tokens</span></div><i>→</i>
+          <div><b>03</b><span>Attention</span></div><i>→</i>
+          <div><b>04</b><span>Logits</span></div><i>→</i>
+          <div><b>05</b><span>New text</span></div>
+        </div>
+      </section>
+
+      <section id="tokenizer" class="lab-section">
+        <div class="section-heading">
+          <div><span class="section-number">01</span><h2>Tokenizer microscope</h2></div>
+          <p>Train byte-pair encoding directly in the browser and inspect every learned token.</p>
+        </div>
+        <div class="workspace two-column">
+          <form id="tokenizer-form" class="panel controls">
+            <label for="tokenizer-text">Training text</label>
+            <textarea id="tokenizer-text" rows="11">Language models learn patterns from sequences of tokens. Tokens can represent bytes, characters, words, or frequently repeated pieces of text. Repetition helps byte-pair encoding discover useful pieces.</textarea>
+            <div class="control-row">
+              <label>Vocabulary limit
+                <input id="vocab-size" type="number" min="258" max="4096" value="320" />
+              </label>
+              <label>Minimum frequency
+                <input id="min-frequency" type="number" min="2" max="1000" value="2" />
+              </label>
+            </div>
+            <button class="button primary" type="submit">Train and inspect</button>
+          </form>
+          <div class="panel output-panel">
+            <div class="metrics" id="tokenizer-metrics">
+              <article><small>Bytes</small><strong>—</strong></article>
+              <article><small>Tokens</small><strong>—</strong></article>
+              <article><small>Compression</small><strong>—</strong></article>
+              <article><small>Merges</small><strong>—</strong></article>
+            </div>
+            <h3>Token stream</h3>
+            <div id="token-stream" class="token-stream empty">Run the tokenizer to reveal the sequence.</div>
+            <h3>Most common pieces</h3>
+            <div id="token-frequency" class="bars empty">Frequency data will appear here.</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="architecture" class="lab-section dark-section">
+        <div class="section-heading">
+          <div><span class="section-number">02</span><h2>Architecture calculator</h2></div>
+          <p>Change the network and watch parameter count and memory pressure respond.</p>
+        </div>
+        <div class="workspace architecture-grid">
+          <form id="architecture-form" class="panel controls compact">
+            <label>Vocabulary <input id="arch-vocab" type="number" value="512" min="258" /></label>
+            <label>Context length <input id="arch-context" type="number" value="128" min="8" /></label>
+            <label>Embedding width <input id="arch-width" type="number" value="192" min="8" /></label>
+            <label>Attention heads <input id="arch-heads" type="number" value="6" min="1" /></label>
+            <label>Transformer layers <input id="arch-layers" type="number" value="6" min="1" /></label>
+            <label>Batch size <input id="arch-batch" type="number" value="8" min="1" /></label>
+            <button class="button light" type="submit">Recalculate model</button>
+          </form>
+          <div class="model-diagram">
+            <div class="diagram-node output">Vocabulary logits <span id="diagram-vocab">512</span></div>
+            <div class="diagram-line"></div>
+            <div class="diagram-node">Final LayerNorm</div>
+            <div class="diagram-line"></div>
+            <div class="diagram-stack">
+              <div>Masked multi-head attention</div>
+              <div>Feed-forward network</div>
+              <b id="diagram-layers">× 6 layers</b>
+            </div>
+            <div class="diagram-line"></div>
+            <div class="diagram-node">Token + position embeddings</div>
+          </div>
+          <div class="panel model-results">
+            <small>Total parameters</small>
+            <strong id="total-parameters">—</strong>
+            <div id="parameter-bars" class="bars"></div>
+            <div class="memory-card">
+              <span>Estimated training memory</span>
+              <b id="estimated-memory">—</b>
+              <small>Transparent first-order estimate, not a device guarantee.</small>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="generation" class="lab-section">
+        <div class="section-heading">
+          <div><span class="section-number">03</span><h2>Generation console</h2></div>
+          <p>Load a local checkpoint and watch tokens arrive as the autoregressive loop runs.</p>
+        </div>
+        <div class="workspace two-column generation-grid">
+          <form id="generation-form" class="panel controls">
+            <label>Checkpoint
+              <select id="checkpoint-select"><option value="">Looking for checkpoints…</option></select>
+            </label>
+            <label for="prompt">Prompt</label>
+            <textarea id="prompt" rows="6">Language models</textarea>
+            <div class="control-row three">
+              <label>Tokens <input id="new-tokens" type="number" value="80" min="1" max="1000" /></label>
+              <label>Temperature <input id="temperature" type="number" value="0.8" min="0" max="3" step="0.1" /></label>
+              <label>Top-p <input id="top-p" type="number" value="0.95" min="0.01" max="1" step="0.01" /></label>
+            </div>
+            <button class="button primary" type="submit">Stream generation</button>
+            <p class="form-note">Create a checkpoint first with <code>tinygpt train</code>.</p>
+          </form>
+          <div class="panel generation-output">
+            <div class="terminal-header"><span></span><span></span><span></span><b>model output</b></div>
+            <pre id="generated-text">Waiting for a checkpoint and prompt…</pre>
+            <h3>Initial next-token probabilities</h3>
+            <div id="probability-bars" class="bars empty">Probabilities will appear when generation starts.</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="history" class="lab-section history-section">
+        <div class="section-heading">
+          <div><span class="section-number">04</span><h2>Experiment ledger</h2></div>
+          <button id="refresh-history" class="button secondary" type="button">Refresh history</button>
+        </div>
+        <div id="experiment-list" class="experiment-list empty">No experiments recorded yet.</div>
+      </section>
+    </main>
+
+    <footer>
+      <span>TinyGPT Laboratory</span>
+      <p>An inspectable Transformer, from bytes to generated text.</p>
+      <a href="https://github.com/Jess27452/tinygpt-from-scratch">View source ↗</a>
+    </footer>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script src="/assets/app.js" defer></script>
+  </body>
+</html>

@@ -4,25 +4,29 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tinygpt-from-scratch"
-version = "1.0.0"
-description = "Train a GPT-style language model from raw text using only PyTorch primitives"
+version = "2.0.0"
+description = "Full-stack laboratory for a GPT-style language model built from PyTorch primitives"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Jess27452" }]
-dependencies = ["torch>=2.2"]
+dependencies = ["torch>=2.2", "fastapi>=0.115", "uvicorn[standard]>=0.30"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27"]
 
 [project.scripts]
 tinygpt = "tinygpt.cli:main"
+tinygpt-web = "tinygpt.web:run"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+tinygpt = ["static/*.html", "static/*.css", "static/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

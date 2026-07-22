@@ -1,0 +1,9 @@
+{
+  "vocab_size": 512,
+  "context_length": 128,
+  "embedding_dim": 192,
+  "num_heads": 6,
+  "num_layers": 6,
+  "dropout": 0.1,
+  "bias": false
+}

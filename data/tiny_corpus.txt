@@ -1,0 +1,5 @@
+Language models learn patterns by predicting the next token.
+Attention lets each token decide which earlier tokens matter for its representation.
+A transformer repeats attention and feed-forward computation across many layers.
+Training from scratch makes every tensor, mask, loss, and sampling decision visible.
+Small models are useful laboratories: they run quickly, fail clearly, and reward careful experiments.
